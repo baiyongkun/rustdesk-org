@@ -1,0 +1,103 @@
+# Test at a specific version in order to prevent accidentally requiring a new
+# Rust version. Image tags are at: https://hub.docker.com/r/library/rust/tags/
+image: "rust:latest"
+
+# If we run the test before the docs, we can cache the build and not waste time
+# building it again.
+stages:
+  - analysis
+  - test
+  - docs
+
+# Move a few of the "home" directories here so they are easier to cache.
+variables:
+  GIT_SUBMODULE_STRATEGY: normal
+  CARGO_HOME: $CI_PROJECT_DIR/cargo
+  APT_CACHE_DIR: $CI_PROJECT_DIR/apt
+
+# Since we default to compiling nng, we need to install some C tooling.
+before_script:
+  - apt-get update -yqq
+  - apt-get install -o dir::cache::archives="$APT_CACHE_DIR" -yqq --no-install-recommends build-essential cmake
+
+# Make sure that we're listening to Clippy. Use nightly so we get the latest
+# lints even if we're not updating the test version.
+clippy:
+  stage: analysis
+  script:
+    - rustup component add clippy
+    - cargo clippy --version
+    - cargo clippy --all-targets
+  only:
+    - tags
+    - master
+    - merge_requests
+
+# Test the project against the minimum Rust version to make sure we don't raise it
+minimum-rust-version:
+  image: "rust:1.31-slim"
+  stage: test
+  script:
+    - rustc --version
+    - cargo --version
+    - cargo test --all --verbose
+  only:
+    - tags
+    - master
+    - merge_requests
+
+# Check against the current stable for regressions
+stable:
+  stage: test
+  script:
+    - rustc --version
+    - cargo --version
+    - cargo test --all --verbose
+  only:
+    - tags
+    - master
+    - merge_requests
+
+# Also check against nightly for regressions
+nightly:
+  image: "rustlang/rust:nightly-slim"
+  stage: test
+  script:
+    - rustc --version
+    - cargo --version
+    - cargo test --all --verbose
+  allow_failure: true
+  only:
+    - tags
+    - master
+    - merge_requests
+
+# Make sure that the examples also build
+examples:
+  stage: docs
+  script:
+    - cargo build --examples
+  only:
+    - tags
+    - master
+    - merge_requests
+
+# Publish to the pages whenever master is updated
+pages:
+  stage: docs
+  script:
+    - cargo doc --no-deps
+    - mv target/doc public
+    - echo '<meta http-equiv="refresh" content="0; url=nng">' > public/index.html
+  artifacts:
+    paths:
+      - public
+  only:
+    - master
+
+# Store these before jobs to speed up the build
+cache:
+  paths:
+    - apt/
+    - cargo/
+    - target/

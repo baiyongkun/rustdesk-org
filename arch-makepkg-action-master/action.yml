@@ -1,0 +1,25 @@
+---
+name: "Build Archlinux package"
+description: "Build Archlinux package"
+branding:
+  icon: package
+  color: blue
+inputs:
+  repos:
+    description: >
+        A list of custom repositories.
+    required: false
+  before:
+    description: >
+        scripts before install packages.
+    required: false
+  packages:
+    description: >
+        A string with a space separated list of aur packages that should
+        be built and included in the repository.
+    required: true
+  scripts:
+    required: true
+runs:
+  using: docker
+  image: docker://rustdesk/makepkg:latest
